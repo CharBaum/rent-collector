@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rent Collector</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#24483e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rent Collector">
+<!-- No web manifest on purpose: a start_url would drop the saved house details
+     that the page keeps in its address, and the Home Screen icon would open empty. -->
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #edf1ec; --card: #fff; --ink: #1b2b26; --muted: #56655f; --line: #ccd6cf;
+    --main: #24483e; --main-ink: #fff; --door: #c4472f; --quiet: #e3ebe5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121a17; --card: #1c2723; --ink: #eaf0ec; --muted: #a2b1aa; --line: #35443d;
+            --main: #9fd0bd; --main-ink: #10231d; --door: #ee8870; --quiet: #293730; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 18px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 4px 0 18px; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; margin: 0; }
+  p { margin: 0; }
+  button, .btn {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; padding: 12px 16px;
+    border: 0; border-radius: 12px; font: inherit; font-weight: 600; text-align: center; text-decoration: none;
+    cursor: pointer; background: var(--quiet); color: var(--ink);
+  }
+  button:focus-visible, .btn:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--door); outline-offset: 2px; }
+  .primary { background: var(--main); color: var(--main-ink); }
+  .month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .month strong { font-size: 20px; }
+  .month button { width: 54px; font-size: 24px; background: transparent; }
+  .card { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  .house { border-top: 6px solid var(--door); }
+  .to { color: var(--muted); font-size: 16px; }
+  .msg { margin: 12px 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--quiet); overflow-wrap: anywhere; }
+  .stack { display: grid; gap: 10px; }
+  details { background: var(--card); border-radius: 16px; margin-bottom: 16px; }
+  summary { padding: 16px 18px; font-weight: 600; cursor: pointer; }
+  .inside { padding: 0 18px 18px; display: grid; gap: 14px; }
+  .note { color: var(--muted); font-size: 16px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 14px 0 0; display: grid; gap: 12px; min-width: 0; }
+  label { display: grid; gap: 4px; font-size: 16px; font-weight: 600; }
+  input { width: 100%; min-height: 50px; padding: 10px 12px; font: inherit; font-size: 18px; color: var(--ink);
+          background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .remove { min-height: 44px; background: transparent; color: var(--door); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Did the renters pay rent?</h1>
+
+  <div class="month">
+    <button id="prev" aria-label="Previous month">‹</button>
+    <strong id="month" aria-live="polite"></strong>
+    <button id="next" aria-label="Next month">›</button>
+  </div>
+
+  <div id="houses"></div>
+
+  <details id="reminderBox">
+    <summary>Monthly reminder</summary>
+    <div class="inside">
+      <p>Adds “Did the renters pay rent?” to your calendar at 9 AM on the 3rd of every month, with a link to this app.</p>
+      <a class="btn primary" id="ics" href="reminder.ics">Add to my calendar</a>
+      <p class="note" id="icsNote"></p>
+    </div>
+  </details>
+
+  <details id="setupBox">
+    <summary>House addresses and phone numbers</summary>
+    <div class="inside">
+      <p class="note">These stay on this phone and in your setup link. They are not published on the website.</p>
+      <form id="form" class="inside" style="padding:0">
+        <div id="fields" class="stack"></div>
+        <button type="button" id="add">Add another house</button>
+        <button type="submit" class="primary" id="save">Save</button>
+      </form>
+      <button type="button" id="copyLink">Copy setup link</button>
+      <p class="note">Open the setup link on another phone and these details are already filled in. Only send it to family, because it contains the phone numbers.</p>
+    </div>
+  </details>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = 'rentcollector';
+  const DEFAULTS = { t: 0, houses: [{ name: 'Vistadale', addr: '', phone: '' }, { name: 'Lincolnshire', addr: '', phone: '' }] };
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  // House details live in localStorage and in the page address (after the #, which
+  // browsers never send to the server). Safari can clear storage for a site that is
+  // only opened monthly, so the address is what keeps the details. Newest copy wins.
+  function clean(d) {
+    if (!d || !Array.isArray(d.houses) || !d.houses.length) return null;
+    const str = v => typeof v === 'string' ? v.trim().slice(0, 200) : '';
+    return { t: Number(d.t) || 0, houses: d.houses.slice(0, 30).map(h => ({ name: str(h && h.name), addr: str(h && h.addr), phone: str(h && h.phone) })) };
+  }
+  function encode(d) {
+    const bytes = new TextEncoder().encode(JSON.stringify(d));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function fromAddress() {
+    try {
+      const raw = location.hash.match(/^#h=([\w-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/');
+      return clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), c => c.charCodeAt(0)))));
+    } catch (e) { return null; }
+  }
+  function fromStorage() {
+    try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return null; }
+  }
+  function load() {
+    const a = fromAddress(), b = fromStorage();
+    return a && b ? (a.t >= b.t ? a : b) : a || b || DEFAULTS;
+  }
+  function persist() {
+    if (!data.t) return;
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* private browsing */ }
+    history.replaceState(null, '', '#h=' + encode(data));
+  }
+  const appLink = () => location.href.split('#')[0] + (data.t ? '#h=' + encode(data) : '');
+
+  let data = load();
+  const now = new Date();
+  let month = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const monthName = () => month.toLocaleDateString('en-US', { month: 'long' });
+  const message = h => 'This is a reminder to pay rent for the month of ' + monthName() + ' for ' + (h.addr || h.name);
+  function smsLink(h) {
+    let number = h.phone.replace(/[^\d+]/g, '');
+    if (/^1?\d{10}$/.test(number)) number = '+1' + number.slice(-10);
+    return 'sms:' + number + (isIOS ? '&' : '?') + 'body=' + encodeURIComponent(message(h));
+  }
+
+  function el(tag, props, ...kids) {
+    const n = Object.assign(document.createElement(tag), props);
+    n.append(...kids);
+    return n;
+  }
+
+  async function copy(text, button) {
+    let ok = true;
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const t = el('textarea', { value: text });
+      document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove();
+    }
+    const label = button.dataset.label || (button.dataset.label = button.textContent);
+    button.textContent = ok ? 'Copied' : 'Could not copy';
+    clearTimeout(button.timer);
+    button.timer = setTimeout(() => { button.textContent = label; }, 1800);
+  }
+
+  function render() {
+    $('month').textContent = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    $('houses').replaceChildren(...data.houses.map(h => {
+      const copyBtn = el('button', { type: 'button', textContent: 'Copy message' });
+      copyBtn.onclick = () => copy(message(h), copyBtn);
+      return el('section', { className: 'card house' },
+        el('h2', { textContent: h.name || h.addr }),
+        el('p', { className: 'to', textContent: h.phone ? 'Texts ' + h.phone : 'No number saved. You’ll pick the renter in Messages.' }),
+        el('p', { className: 'msg', textContent: message(h) }),
+        el('div', { className: 'stack' },
+          el('a', { className: 'btn primary', href: smsLink(h), textContent: 'Text the renter' }), copyBtn));
+    }));
+  }
+
+  // ---- Setup form ----
+  function field(text, cls, value, extra) {
+    return el('label', {}, text, el('input', Object.assign({ className: cls, value, autocomplete: 'off' }, extra)));
+  }
+  function addFields(h) {
+    const fs = el('fieldset', {},
+      field('House name', 'name', h.name, { required: true, maxLength: 200 }),
+      field('Full address for the message', 'addr', h.addr, { placeholder: 'Street number and name', maxLength: 200 }),
+      field('Renter’s cell number', 'phone', h.phone, { type: 'tel', placeholder: 'Optional', maxLength: 40 }));
+    const rm = el('button', { type: 'button', className: 'remove', textContent: 'Remove this house' });
+    rm.onclick = () => { if ($('fields').children.length > 1) fs.remove(); };
+    fs.append(rm);
+    $('fields').append(fs);
+    return fs;
+  }
+  function fillForm() { $('fields').replaceChildren(); data.houses.forEach(addFields); }
+  $('add').onclick = () => addFields({ name: '', addr: '', phone: '' }).querySelector('input').focus();
+  function saveForm() {
+    if (!$('form').reportValidity()) return false;
+    const houses = [...$('fields').children].map(f => ({
+      name: f.querySelector('.name').value, addr: f.querySelector('.addr').value, phone: f.querySelector('.phone').value }));
+    data = clean({ t: Date.now(), houses });
+    persist(); render();
+    return true;
+  }
+  $('form').onsubmit = e => {
+    e.preventDefault();
+    if (saveForm()) { $('setupBox').open = false; scrollTo({ top: 0 }); }
+  };
+  $('copyLink').onclick = () => { if (saveForm()) copy(appLink(), $('copyLink')); };
+
+  // ---- Calendar reminder ----
+  // iPhones only open calendar files served by the site, so they get reminder.ics as is.
+  // Everything else gets the same file with this family's setup link put into it.
+  const fold = line => line.replace(/(.{70})(?=.)/g, '$1\r\n ');
+  if (isIOS) {
+    $('icsNote').textContent = 'Tap the button, then tap Add All or Add in the top corner.';
+  } else {
+    $('icsNote').textContent = 'This saves a calendar file. Open it to add the reminder, or send it to the phone that should be reminded. It includes your setup link, so save the house details first.';
+    $('ics').onclick = async e => {
+      e.preventDefault();
+      try {
+        const res = await fetch('reminder.ics');
+        if (!res.ok) throw 0;
+        const base = (await res.text()).replace(/\r?\n /g, '');
+        const site = base.match(/^URL.*?:(.*?)\r?$/m)[1];
+        const text = base.split(site).join(appLink()).split(/\r?\n/).map(fold).join('\r\n');
+        const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
+        const a = el('a', { href: url, download: 'rent-reminder.ics' });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (err) { location.href = 'reminder.ics'; }
+    };
+  }
+
+  const shift = n => { month = new Date(month.getFullYear(), month.getMonth() + n, 1); render(); };
+  $('prev').onclick = () => shift(-1);
+  $('next').onclick = () => shift(1);
+  addEventListener('hashchange', () => { data = load(); persist(); render(); fillForm(); });
+  // A page left open since last month should not send last month's name.
+  let opened = now.getMonth();
+  document.addEventListener('visibilitychange', () => {
+    const d = new Date();
+    if (!document.hidden && d.getMonth() !== opened) { opened = d.getMonth(); month = new Date(d.getFullYear(), opened, 1); render(); }
+  });
+
+  persist(); render(); fillForm();
+})();
+</script>
+</body>
+</html>
