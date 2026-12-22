@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rent Collector setup</title>
+<meta name="description" content="A few questions to set up your rent reminders.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#24483e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #edf1ec; --card: #fff; --ink: #1b2b26; --muted: #56655f; --line: #ccd6cf;
+    --main: #24483e; --main-ink: #fff; --door: #c4472f; --quiet: #e3ebe5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121a17; --card: #1c2723; --ink: #eaf0ec; --muted: #a2b1aa; --line: #35443d;
+            --main: #9fd0bd; --main-ink: #10231d; --door: #ee8870; --quiet: #293730; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 18px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 4px 0 8px; text-wrap: balance; }
+  p { margin: 0; }
+  .note { color: var(--muted); font-size: 16px; }
+  fieldset { min-width: 0; border: 0; border-top: 6px solid var(--door); border-radius: 16px; background: var(--card);
+             margin: 18px 0 0; padding: 18px; display: grid; gap: 14px; }
+  legend { float: left; width: 100%; padding: 0; font-size: 21px; font-weight: 700; line-height: 1.25; }
+  legend + * { clear: both; }
+  .field { display: grid; gap: 4px; font-size: 16px; font-weight: 600; }
+  .field small { font-size: 16px; font-weight: 400; color: var(--muted); }
+  input:not([type=radio]), textarea, select {
+    width: 100%; min-height: 50px; padding: 10px 12px; font: inherit; font-size: 18px; font-weight: 400;
+    color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .choice { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-radius: 12px; background: var(--quiet); cursor: pointer; }
+  .choice input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--main); }
+  .choice span { min-width: 0; }
+  .choice small { display: block; font-size: 16px; color: var(--muted); }
+  .words { display: grid; gap: 10px; }
+  .words h2 { font-size: 18px; margin: 4px 0 0; }
+  button, .btn {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 12px 16px; margin-top: 12px;
+    border: 0; border-radius: 12px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; background: var(--quiet); color: var(--ink);
+  }
+  .primary { background: var(--main); color: var(--main-ink); }
+  #form > .primary { margin-top: 20px; }
+  :focus-visible { outline: 3px solid var(--door); outline-offset: 2px; }
+  #answers { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border-radius: 16px; padding: 18px; margin: 16px 0 6px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="form">
+    <h1>Set up your rent reminders</h1>
+    <p class="note">Your answers stay on your phone until you text them to Charlie at the end.</p>
+
+    <fieldset>
+      <legend>Vistadale house</legend>
+      <label class="field">Exact address <input name="addr0" required maxlength="200" autocomplete="off" placeholder="Street number and name"></label>
+      <label class="field">Tenant’s cell number <input name="phone0" type="tel" required maxlength="30" autocomplete="off"></label>
+      <label class="field">Second tenant’s number, if there is one <input name="second0" type="tel" maxlength="30" autocomplete="off"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Lincolnshire house</legend>
+      <label class="field">Exact address <input name="addr1" required maxlength="200" autocomplete="off" placeholder="Street number and name"></label>
+      <label class="field">Tenant’s cell number <input name="phone1" type="tel" required maxlength="30" autocomplete="off"></label>
+      <label class="field">Second tenant’s number, if there is one <input name="second1" type="tel" maxlength="30" autocomplete="off"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Do you want to contact the tenants by text?</legend>
+      <label class="choice"><input type="radio" name="consent" value="yes" required><span>Yes, by text</span></label>
+      <label class="choice"><input type="radio" name="consent" value="no"><span>No, another way</span></label>
+      <label class="field" id="otherBox" hidden>How would you like to contact them? <input name="other" maxlength="200"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>What should the text say?</legend>
+      <label class="choice"><input type="radio" name="same" value="same" checked><span>Same text for both houses</span></label>
+      <label class="choice"><input type="radio" name="same" value="different"><span>A different text for each house</span></label>
+      <div class="words" id="words0"></div>
+      <div class="words" id="words1" hidden></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>What day of the month should we remind you?</legend>
+      <label class="field">Every month on the <select name="day"></select></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>How do you want to be reminded?</legend>
+      <label class="choice"><input type="radio" name="how" value="calendar" required><span>Calendar alert<small>Pops up once on your phone at 9 AM.</small></span></label>
+      <label class="choice"><input type="radio" name="how" value="reminders"><span>Reminders app<small>Pops up, then stays on your list until you check it off.</small></span></label>
+      <label class="choice"><input type="radio" name="how" value="both"><span>Both</span></label>
+    </fieldset>
+
+    <button class="primary" type="submit">Review my answers</button>
+  </form>
+
+  <section id="done" hidden>
+    <h1 tabindex="-1" id="doneTitle">Text these to Charlie</h1>
+    <p class="note">The button opens a text with your answers in it. Choose Charlie, then tap send.</p>
+    <div id="answers"></div>
+    <a class="btn primary" id="send">Text my answers</a>
+    <button type="button" id="copy">Copy my answers</button>
+    <button type="button" id="back">Change something</button>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const form = $('form'), f = form.elements;
+  const DRAFT = 'rentcollector-form';
+  const HOUSES = ['Vistadale', 'Lincolnshire'];
+  const WORDINGS = [
+    'This is a reminder to pay rent for the month of [month] for [address]',
+    'Hi! Just a friendly reminder that [month] rent is due for [address]. Thank you!',
+    'Hi, I haven’t received [month] rent for [address] yet. Could you let me know when you’ll send it? Thank you!'
+  ];
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const ordinal = d => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
+  const monthName = new Date().toLocaleDateString('en-US', { month: 'long' });
+  function el(tag, props, ...kids) { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; }
+  const val = name => f[name].value.trim();
+  const fill = (text, i) => text.replace(/\[month\]/gi, () => monthName).replace(/\[address\]/gi, () => val('addr' + i) || HOUSES[i]);
+
+  for (let d = 1; d <= 28; d++) f.day.append(el('option', { value: d, textContent: ordinal(d), selected: d === 3 }));
+
+  HOUSES.forEach((house, i) => {
+    const own = el('label', { className: 'field', hidden: true, id: 'ownBox' + i }, 'Your wording',
+      el('textarea', { name: 'own' + i, rows: 4, maxLength: 600, value: WORDINGS[0] }),
+      el('small', { textContent: 'Leave [month] and [address] in. The app fills those in for you.' }));
+    $('words' + i).append(el('h2', { id: 'wordsTitle' + i }),
+      ...WORDINGS.map((w, n) => el('label', { className: 'choice' },
+        el('input', { type: 'radio', name: 'words' + i, value: String(n), defaultChecked: n === 0 }), el('span', { className: 'sample' + i }))),
+      el('label', { className: 'choice' }, el('input', { type: 'radio', name: 'words' + i, value: 'own' }), el('span', { textContent: 'I’ll write my own' })),
+      own);
+  });
+
+  function refresh() {
+    const different = f.same.value === 'different';
+    $('words1').hidden = !different;
+    HOUSES.forEach((house, i) => {
+      $('wordsTitle' + i).textContent = different ? house + ' text' : 'Text for both houses';
+      const own = f['words' + i].value === 'own';
+      $('ownBox' + i).hidden = !own;
+      f['own' + i].required = own && (i === 0 || different);
+      document.querySelectorAll('.sample' + i).forEach((s, n) => { s.textContent = fill(WORDINGS[n], i); });
+      for (const name of ['phone' + i, 'second' + i]) {
+        const digits = f[name].value.replace(/\D/g, '').length;
+        f[name].setCustomValidity(f[name].value.trim() && (digits < 10 || digits > 15) ? 'Please enter the full number with area code.' : '');
+      }
+    });
+    $('otherBox').hidden = f.consent.value !== 'no';
+    try { localStorage.setItem(DRAFT, JSON.stringify(Object.fromEntries(new FormData(form)))); } catch (e) { /* private browsing */ }
+  }
+
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT)) || {};
+    for (const [k, v] of Object.entries(draft)) if (f[k] && typeof v === 'string') f[k].value = v;
+  } catch (e) { /* no draft */ }
+  form.addEventListener('input', refresh);
+  refresh();
+
+  const wording = i => { const n = f['words' + i].value; return n === 'own' ? val('own' + i) : WORDINGS[n]; };
+
+  function collect() {
+    const different = f.same.value === 'different';
+    const houses = HOUSES.map((name, i) => ({
+      name, addr: val('addr' + i), phone: [val('phone' + i), val('second' + i)].filter(Boolean).join(', '), msg: wording(different ? i : 0) }));
+    return { t: Date.now(), day: Number(f.day.value), how: f.how.value, houses };
+  }
+  function answers(d) {
+    const how = { calendar: 'Calendar alert', reminders: 'Reminders app', both: 'Calendar alert and Reminders app' }[d.how];
+    const lines = ['Rent Collector answers', ''];
+    d.houses.forEach(h => lines.push(h.name + ': ' + h.addr, 'Tenant: ' + h.phone, ''));
+    lines.push('Contact tenants by text: ' + (f.consent.value === 'yes' ? 'Yes' : 'No' + (val('other') ? ', ' + val('other') : '')));
+    lines.push('Remind me: the ' + ordinal(d.day) + ' of every month', 'Remind me with: ' + how, '');
+    if (f.same.value === 'same') lines.push('Text for both houses: ' + d.houses[0].msg);
+    else d.houses.forEach(h => lines.push(h.name + ' text: ' + h.msg));
+    return lines.join('\n');
+  }
+  // The app reads its details from after the #, which browsers never send to the website.
+  function setupLink(d) {
+    const bytes = new TextEncoder().encode(JSON.stringify(d));
+    return new URL('./', location.href).href.split('#')[0] + '#h=' +
+      btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  let full = '';
+  form.onsubmit = e => {
+    e.preventDefault();
+    const d = collect(), text = answers(d);
+    full = text + '\n\nApp with these filled in: ' + setupLink(d);
+    $('answers').textContent = text;
+    $('send').href = 'sms:' + (isIOS ? '&' : '?') + 'body=' + encodeURIComponent(full);
+    form.hidden = true; $('done').hidden = false; scrollTo(0, 0); $('doneTitle').focus();
+  };
+  $('back').onclick = () => { $('done').hidden = true; form.hidden = false; scrollTo(0, 0); };
+  $('copy').onclick = async () => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(full); }
+    catch (e) { const t = el('textarea', { value: full }); document.body.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); }
+    $('copy').textContent = ok ? 'Copied' : 'Could not copy';
+    setTimeout(() => { $('copy').textContent = 'Copy my answers'; }, 1800);
+  };
+})();
+</script>
+</body>
+</html>
