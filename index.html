@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rent Collector</title>
+<meta property="og:title" content="Rent Collector">
+<meta property="og:image" content="https://charbaum.github.io/rent-collector/icon-512.png">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no">
@@ -121,6 +123,10 @@
   const KEY = 'rentcollector';
   const DEFAULTS = { t: 0, houses: [{ name: 'Vistadale', addr: '', phone: '' }, { name: 'Lincolnshire', addr: '', phone: '' }] };
   const TEMPLATE = 'This is a reminder to pay rent for the month of [month] for [address]';
+  const PRESETS = [TEMPLATE,
+    'Hi! Just a friendly reminder that [month] rent is due for [address]. Thank you!',
+    'Hi, I haven’t received [month] rent for [address] yet. Could you let me know when you’ll send it? Thank you!'];
+  const HOW = ['calendar', 'reminders', 'both'];
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   // House details live in localStorage and in the page address (after the #, which
@@ -131,16 +137,31 @@
     const str = (v, max = 200) => typeof v === 'string' ? v.trim().slice(0, max) : '';
     const day = Math.round(Number(d.day));
     return { t: Number(d.t) || 0, day: day >= 1 && day <= 28 ? day : 3,
-      how: ['calendar', 'reminders', 'both'].includes(d.how) ? d.how : 'calendar', houses: d.houses.slice(0, 30).map(h => ({ name: str(h && h.name), addr: str(h && h.addr), phone: str(h && h.phone), msg: str(h && h.msg, 600) })) };
+      how: HOW.includes(d.how) ? d.how : 'calendar', houses: d.houses.slice(0, 30).map(h => ({ name: str(h && h.name), addr: str(h && h.addr), phone: str(h && h.phone), msg: str(h && h.msg, 600) })) };
   }
+  const phones = h => h.phone.split(/[,;]/).map(p => p.trim()).filter(Boolean);
+  // US numbers become 10 plain digits; anything else is left as typed.
+  const plain = p => { const d = p.replace(/\D/g, ''); return /^1?\d{10}$/.test(d) ? d.slice(-10) : p; };
+  const pretty = p => plain(p).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+  // Short form for links: [seconds, day, how, [name, address, phones, preset number or own wording], ...]
   function encode(d) {
-    const bytes = new TextEncoder().encode(JSON.stringify(d));
+    const short = [Math.floor(d.t / 1000), d.day, HOW.indexOf(d.how), ...d.houses.map(h => {
+      const preset = PRESETS.indexOf(h.msg || TEMPLATE);
+      return [h.name, h.addr, phones(h).map(plain).join(','), preset < 0 ? h.msg : preset];
+    })];
+    const bytes = new TextEncoder().encode(JSON.stringify(short));
     return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
+  // Reads the short form (#c=) and the longer one that earlier links used (#h=).
   function fromAddress() {
     try {
-      const raw = location.hash.match(/^#h=([\w-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/');
-      return clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), c => c.charCodeAt(0)))));
+      const [, kind, code] = location.hash.match(/^#([ch])=([\w-]+)/);
+      const raw = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+      const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+      if (kind === 'h') return clean(d);
+      const [t, day, how, ...houses] = d;
+      return clean({ t: t * 1000, day, how: HOW[how], houses: houses.map(([name, addr, phone, msg]) => ({
+        name, addr, phone, msg: typeof msg === 'number' ? PRESETS[msg] : msg })) });
     } catch (e) { return null; }
   }
   function fromStorage() {
@@ -153,10 +174,10 @@
   function persist() {
     if (!data.t) return;
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* private browsing */ }
-    history.replaceState(null, '', '#h=' + encode(data));
+    history.replaceState(null, '', '#c=' + encode(data));
   }
   const calendarFile = () => data.day === 3 ? 'reminder.ics' : 'reminders/day-' + data.day + '.ics';
-  const appLink = () => location.href.split('#')[0] + (data.t ? '#h=' + encode(data) : '');
+  const appLink = () => location.href.split('#')[0] + (data.t ? '#c=' + encode(data) : '');
 
   let data = load();
   const now = new Date();
@@ -165,7 +186,6 @@
   const monthName = () => month.toLocaleDateString('en-US', { month: 'long' });
   const message = h => (h.msg || TEMPLATE).replace(/\[month\]/gi, () => monthName()).replace(/\[address\]/gi, () => h.addr || h.name);
   const ordinal = d => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
-  const phones = h => h.phone.split(/[,;]/).map(p => p.trim()).filter(Boolean);
   function smsLink(h, phone) {
     let number = phone.replace(/[^\d+]/g, '');
     if (/^1?\d{10}$/.test(number)) number = '+1' + number.slice(-10);
@@ -203,11 +223,11 @@
       copyBtn.onclick = () => copy(message(h), copyBtn);
       return el('section', { className: 'card house' },
         el('h2', { textContent: h.name || h.addr }),
-        el('p', { className: 'to', textContent: list.length ? 'Texts ' + list.join(' and ') : 'No number saved. You’ll pick the renter in Messages.' }),
+        el('p', { className: 'to', textContent: list.length ? 'Texts ' + list.map(pretty).join(' and ') : 'No number saved. You’ll pick the renter in Messages.' }),
         el('p', { className: 'msg', textContent: message(h) }),
         el('div', { className: 'stack' },
           ...(list.length ? list : ['']).map(p => el('a', { className: 'btn primary', href: smsLink(h, p),
-            textContent: list.length > 1 ? 'Text ' + p : 'Text the renter' })), copyBtn));
+            textContent: list.length > 1 ? 'Text ' + pretty(p) : 'Text the renter' })), copyBtn));
     }));
   }
 
