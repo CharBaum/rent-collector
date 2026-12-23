@@ -77,9 +77,11 @@
   <details id="reminderBox">
     <summary>Monthly reminder</summary>
     <div class="inside">
+      <div class="stack" id="calendarHelp">
       <p>Adds “Did the renters pay rent?” to your calendar at 9 AM on the <span id="dayText"></span> of every month, with a link to this app.</p>
       <a class="btn primary" id="ics" href="reminder.ics">Add to my calendar</a>
       <p class="note" id="icsNote"></p>
+      </div>
       <div id="remindersHelp">
         <p><strong>To use the Reminders app</strong>, which keeps it on your list until you check it off:</p>
         <ol>
@@ -100,6 +102,11 @@
         <div id="fields" class="stack"></div>
         <button type="button" id="add">Add another house</button>
         <label>Reminder day each month <select id="day"></select></label>
+        <label>Remind me with <select id="how">
+          <option value="calendar">Calendar alert</option>
+          <option value="reminders">Reminders app</option>
+          <option value="both">Both</option>
+        </select></label>
         <button type="submit" class="primary" id="save">Save</button>
       </form>
       <button type="button" id="copyLink">Copy setup link</button>
@@ -187,6 +194,7 @@
   function render() {
     $('month').textContent = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
     $('dayText').textContent = $('dayText2').textContent = ordinal(data.day);
+    $('calendarHelp').hidden = data.how === 'reminders';
     $('remindersHelp').hidden = data.how === 'calendar';
     $('ics').href = calendarFile();
     $('houses').replaceChildren(...data.houses.map(h => {
@@ -220,13 +228,13 @@
     return fs;
   }
   $('day').append(...Array.from({ length: 28 }, (_, i) => el('option', { value: i + 1, textContent: ordinal(i + 1) })));
-  function fillForm() { $('fields').replaceChildren(); data.houses.forEach(addFields); $('day').value = data.day; }
+  function fillForm() { $('fields').replaceChildren(); data.houses.forEach(addFields); $('day').value = data.day; $('how').value = data.how; }
   $('add').onclick = () => addFields({ name: '', addr: '', phone: '' }).querySelector('input').focus();
   function saveForm() {
     if (!$('form').reportValidity()) return false;
     const houses = [...$('fields').children].map(f => ({
       name: f.querySelector('.name').value, addr: f.querySelector('.addr').value, phone: f.querySelector('.phone').value, msg: f.querySelector('.text').value }));
-    data = clean({ t: Date.now(), day: $('day').value, how: data.how, houses });
+    data = clean({ t: Date.now(), day: $('day').value, how: $('how').value, houses });
     persist(); render();
     return true;
   }
